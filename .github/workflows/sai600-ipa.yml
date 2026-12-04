@@ -9,7 +9,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # 使用同版本Intel构建机，避开当前ARM队列长时间无资源的情况。
+    runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
       - name: 获取本仓库适配源码
