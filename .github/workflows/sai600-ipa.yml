@@ -12,6 +12,9 @@ jobs:
     # 使用同版本Intel构建机，避开当前ARM队列长时间无资源的情况。
     runs-on: macos-15-intel
     timeout-minutes: 35
+    env:
+      # 生成工程时为主应用及扩展分别派生标识，禁止命令行全局覆盖各Target。
+      TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
     steps:
       - name: 获取本仓库适配源码
         uses: actions/checkout@v4
@@ -26,8 +29,23 @@ jobs:
           xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build/sai600 CODE_SIGNING_ALLOWED=NO \
-            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
             build 2>&1 | tee build.log
+      - name: 校验主应用和扩展标识
+        # 防止编译成功但因主应用与扩展标识重复而无法安装。
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import plistlib
+          app = next(Path('build/sai600/Build/Products/Release-iphoneos').glob('*.app'))
+          main = plistlib.loads((app / 'Info.plist').read_bytes())['CFBundleIdentifier']
+          seen = {main}
+          for extension in (app / 'PlugIns').glob('*.appex'):
+              bundle = plistlib.loads((extension / 'Info.plist').read_bytes())['CFBundleIdentifier']
+              if bundle in seen or not bundle.startswith(main + '.'):
+                  raise SystemExit('扩展标识无效: ' + bundle)
+              seen.add(bundle)
+          print('Bundle IDs:', sorted(seen))
+          PY
       - name: 封装未签名IPA
         # Payload结构用于侧载签名；源码不包含本机CarPlay所需的配件身份。
         run: |
