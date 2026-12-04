@@ -9,6 +9,8 @@ enum MotorcycleProfile: String, CaseIterable {
     case kove650, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
 
     case kove800XHard
+    // 22 款赛600使用亿联，独立保存配置，不套用26款600RS的对时变体。
+    case qjSai6002022
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
     var transport: Transport {
@@ -25,6 +27,7 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var title: String {
         let names: [Self: String] = [
+            .qjSai6002022: "钱江 22 款赛 600（亿联）",
             .cfmoto700MT: "春风 700MT-ADV", .cfmoto800MT: "春风 800MT", .cfmoto675SRR: "春风 675SRR",
             .benelliTRK: "贝纳利 TRK 502/702/702X", .vogeDS800X: "无极 DS800X", .zontes368E: "升仕 368E",
             .zontes368G: "升仕 368G", .zontes703RR: "升仕 703RR", .qjSRT550: "钱江 SRT550",
@@ -43,6 +46,8 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var menuTitle: String { self == .shouqu || self == .kove625X || self == .ns150gx25 ? title : title + CWL("（实验）") }
     var width: Int {
+        // 仅作本机初始画布；实际发送尺寸由PXC媒体配置协商，不声称是原生分辨率。
+        if self == .qjSai6002022 { return 800 }
         if self == .kove800XHard { return 592 }
         if self == .shouqu5JPEG { return 800 }
         if let shouquVideoSize { return shouquVideoSize.width }
@@ -50,6 +55,8 @@ enum MotorcycleProfile: String, CaseIterable {
         case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; default: return 1280 }
     }
     var height: Int {
+        // 与初始宽度配对，出画时仍按仪表上报尺寸重编码。
+        if self == .qjSai6002022 { return 480 }
         if self == .kove800XHard { return 800 }
         if self == .shouqu5JPEG { return 480 }
         if let shouquVideoSize { return shouquVideoSize.height }
@@ -92,6 +99,10 @@ enum MotorcycleProfile: String, CaseIterable {
         }
     }
     var instructions: String {
+        // 仅引导用户加入本车热点，不把照片中的账号、密码或UUID固化到源码。
+        if self == .qjSai6002022 {
+            return CWL("22款赛600亿联仪表实验适配，尚未实车验证。让仪表停在亿联二维码页面，在iPhone设置中加入仪表显示的Wi-Fi，密码以仪表为准。退出钱江智行及其他投屏App，再启动CarPlay。仪表IP留空时先自动发现，未发现则尝试本机网段.1；失败时填写实际地址。画面尺寸随仪表协商，声音沿用iPhone或蓝牙。若iPhone无法加入仪表Wi-Fi，请先确认仪表已切换到苹果连接模式。")
+        }
         if self == .kove800XHard { return CWL("加入仪表 Wi-Fi 后启动 CarPlay，再按仪表 ESC 键进入投屏页。使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。") }
         if self == .kove450RRManIsland2 {
             return CWL("请停车并退出凯越官方 App，加入仪表 Wi-Fi，在仪表打开互联页面后启动 CarPlay。默认 IP 为 192.168.13.1，视频端口为 11111，控制端口为 11113。请使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。如投屏异常中断，请重新启动 CarPlay。")
@@ -126,6 +137,13 @@ enum MotorcycleProfile: String, CaseIterable {
         return text
     }
     var pxcProfile: CfmotoProfile {
+        // 钱江智行V6.9.2的MDNSClient探测使用自身包名；身份回包也统一使用此值。
+        // 暂用标准PXC协商，未有实车证据前不启用26款600RS的专用命令应答。
+        if self == .qjSai6002022 {
+            return .init(width: width, height: height, fps: 30, bitrate: 3_500_000,
+                         label: title, discoversEasyConn: true, pxcVariant: .standard,
+                         packageOverride: "com.qianjiang.ranyoumotorcycle")
+        }
         if self == .zongshenRT150E {
             return .init(width: 480, height: 720, fps: 24, bitrate: 4_194_304,
                          label: title, discoversEasyConn: true, pxcVariant: .ns125la,

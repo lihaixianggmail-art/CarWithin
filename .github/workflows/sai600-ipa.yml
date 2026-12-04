@@ -1,0 +1,56 @@
+name: Sai600 iPhone IPA
+
+# 手动运行，避免日常提交重复占用构建资源。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: 获取本仓库适配源码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 生成Xcode工程
+        run: python3 Tools/generate_project.py
+      - name: 编译iPhone应用
+        # 云端只编译未签名版本，安装前仍需要用户自己的签名。
+        run: |
+          set -euo pipefail
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/sai600 CODE_SIGNING_ALLOWED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
+            build 2>&1 | tee build.log
+      - name: 封装未签名IPA
+        # Payload结构用于侧载签名；源码不包含本机CarPlay所需的配件身份。
+        run: |
+          set -euo pipefail
+          mkdir -p package/Payload
+          app_path="$(find build/sai600/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$app_path"
+          ditto "$app_path" "package/Payload/$(basename "$app_path")"
+          (cd package && zip -qry ../CarWithin-Sai600-2022-unsigned.ipa Payload)
+          printf '%s\n' '实验适配；未实车验证。此IPA未签名，源码不包含配件认证身份。' > IPA-说明.txt
+      - name: 保存IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-Sai600-2022-unsigned
+          path: |
+            CarWithin-Sai600-2022-unsigned.ipa
+            IPA-说明.txt
+          if-no-files-found: error
+          retention-days: 7
+      - name: 保存编译日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai600-build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
